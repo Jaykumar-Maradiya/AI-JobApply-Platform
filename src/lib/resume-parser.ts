@@ -57,13 +57,25 @@ export async function extractTextFromBuffer(
   if (fileType === "pdf") {
     const pdfParseModule = (await import("pdf-parse")) as unknown as {
       default?: (buf: Buffer) => Promise<{ text: string }>;
-      PDFParse?: new (opts: { data: Buffer }) => { getText(): Promise<{ text: string }> };
+      PDFParse?: {
+        new (opts: { data: Buffer }): { getText(): Promise<{ text: string }> };
+        setWorker?: (workerSrc?: string) => string;
+      };
     };
     if (typeof pdfParseModule.default === "function") {
       const result = await pdfParseModule.default(buffer);
       return (result.text || "").trim();
     }
     if (typeof pdfParseModule.PDFParse === "function") {
+      if (typeof pdfParseModule.PDFParse.setWorker === "function") {
+        const path = await import("path");
+        const { pathToFileURL } = await import("url");
+        const workerPath = path.resolve(
+          process.cwd(),
+          "node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs"
+        );
+        pdfParseModule.PDFParse.setWorker(pathToFileURL(workerPath).href);
+      }
       const parser = new pdfParseModule.PDFParse({ data: buffer });
       const result = await parser.getText();
       return (result.text || "").trim();
