@@ -1,7 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { scoreJobMatch } from "@/lib/jobs/matching";
+import { isJobMatchingResumeRole, scoreJobMatch } from "@/lib/jobs/matching";
 
 describe("scoreJobMatch", () => {
+  it("filters strictly to resume job role and excludes unrelated roles", () => {
+    expect(
+      isJobMatchingResumeRole("Senior React Developer", ["React Developer"], ["React"])
+    ).toBe(true);
+    expect(
+      isJobMatchingResumeRole("Full Stack Engineer", ["React Developer"], ["React", "Node.js"])
+    ).toBe(true);
+    expect(
+      isJobMatchingResumeRole("HR Recruiter", ["React Developer"], ["React"])
+    ).toBe(false);
+    expect(
+      isJobMatchingResumeRole("Accountant", ["Python Backend Developer"], ["Python"])
+    ).toBe(false);
+  });
+
   it("scores strong matching candidates high and separates excluded companies", async () => {
     const candidate = {
       skills: ["React", "TypeScript", "Node.js", "PostgreSQL"],

@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Rocket, ExternalLink, CheckCircle2, FileText } from "lucide-react";
 import { Badge, Button, Card } from "@/components/ui/primitives";
+import { PortalDirectoryCard } from "@/components/portal-directory-card";
 import { safeJsonParse } from "@/lib/utils";
 
 interface TaskRun {
@@ -103,8 +104,9 @@ export default function OneClickApplyPage() {
         <div>
           <h1 className="text-xl font-bold">One-Click Apply Workflow</h1>
           <p className="mt-1 text-sm text-slate-600 dark:text-zinc-400">
-            Discovers jobs, removes duplicates, scores matches, prepares tailored resumes
-            &amp; cover letters, and routes external applications to your Approval Queue.
+            Searches jobs posted in the last 1 month (30 days) to today for your resume
+            job role, removes duplicates, scores matches, prepares tailored resumes &amp;
+            cover letters, and submits where permitted or routes to your Approval Queue.
           </p>
         </div>
         <Button size="lg" onClick={runWorkflow} disabled={running}>
@@ -219,6 +221,8 @@ export default function OneClickApplyPage() {
           </div>
         )}
       </Card>
+
+      <PortalDirectoryCard />
     </div>
   );
 }

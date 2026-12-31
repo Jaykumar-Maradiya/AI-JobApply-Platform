@@ -103,8 +103,21 @@ export function categorizeMatchScore(
 export function expandTitleKeywords(titles: string[], skills: string[]): string[] {
   const expanded = new Set<string>();
   for (const t of titles) {
-    const lower = t.toLowerCase();
+    const lower = t.toLowerCase().trim();
+    if (!lower) continue;
     expanded.add(lower);
+    // Add individual meaningful role words (excluding generic seniority/title suffixes)
+    for (const word of lower.split(/[\s,/|-]+/)) {
+      if (
+        word.length >= 3 &&
+        ![
+          "and", "the", "for", "with", "senior", "junior", "lead", "intern",
+          "developer", "engineer", "manager", "analyst", "specialist", "associate",
+        ].includes(word)
+      ) {
+        expanded.add(word);
+      }
+    }
     for (const [key, syns] of Object.entries(ROLE_SYNONYMS)) {
       if (lower.includes(key)) {
         syns.forEach((s) => expanded.add(s));
@@ -112,11 +125,22 @@ export function expandTitleKeywords(titles: string[], skills: string[]): string[
     }
   }
   if (skills.some((s) => /react/i.test(s)) && skills.some((s) => /node/i.test(s))) {
-    ["full stack developer", "mern developer", "react developer", "javascript developer"].forEach(
+    ["full stack", "mern", "react", "javascript"].forEach(
       (s) => expanded.add(s)
     );
   }
   return Array.from(expanded);
+}
+
+export function isJobMatchingResumeRole(
+  jobTitle: string,
+  candidateTitles: string[],
+  candidateSkills: string[]
+): boolean {
+  const expanded = expandTitleKeywords(candidateTitles, candidateSkills);
+  if (expanded.length === 0) return true;
+  const titleLower = jobTitle.toLowerCase();
+  return expanded.some((kw) => titleLower.includes(kw));
 }
 
 export async function scoreJobMatch(
@@ -197,14 +221,24 @@ export async function scoreJobMatch(
   }
 
   // 5. Location & Work mode score (0-100)
+  const INDIA_CITIES = [
+    "india", "bengaluru", "bangalore", "mumbai", "hyderabad", "pune",
+    "delhi", "ncr", "gurgaon", "gurugram", "noida", "chennai", "kolkata",
+    "ahmedabad", "jaipur", "kochi", "chandigarh", "indore",
+  ];
   let locationScore = 60;
   const workModeOk =
     candidate.preferredWorkModes.length === 0 ||
     candidate.preferredWorkModes.includes(job.workMode);
   const locLower = (job.location || "").toLowerCase();
+  const prefersIndia = candidate.preferredLocations.some((l) =>
+    INDIA_CITIES.some((c) => l.toLowerCase().includes(c))
+  );
+  const jobIsIndia = INDIA_CITIES.some((c) => locLower.includes(c));
   const locOk =
-    job.workMode === "remote" ||
+    (job.workMode === "remote" && (locLower.includes("worldwide") || locLower.includes("anywhere") || jobIsIndia || !prefersIndia)) ||
     candidate.preferredLocations.length === 0 ||
+    (prefersIndia && jobIsIndia) ||
     candidate.preferredLocations.some((l) => locLower.includes(l.toLowerCase()));
   if (workModeOk && locOk) locationScore = 100;
   else if (workModeOk || locOk) locationScore = 70;

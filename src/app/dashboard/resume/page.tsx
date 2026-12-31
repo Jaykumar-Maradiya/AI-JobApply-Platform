@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { FileUp, Trash2, Star, Save, Plus, X } from "lucide-react";
+import { FileUp, Trash2, Star, Save, Plus, X, RefreshCw } from "lucide-react";
 import { Badge, Button, Card, Input, Textarea } from "@/components/ui/primitives";
 import { formatDate } from "@/lib/utils";
 
@@ -174,6 +174,16 @@ export default function ResumePage() {
     loadAll();
   }
 
+  async function reparseResume(id: string) {
+    const res = await fetch(`/api/resumes/${id}/reparse`, { method: "POST" });
+    if (res.ok) {
+      toast.success("Resume re-parsed with updated extractor!");
+      await loadAll();
+    } else {
+      toast.error("Failed to re-parse resume");
+    }
+  }
+
   function addSkill() {
     const s = newSkill.trim();
     if (!s || skills.includes(s)) return;
@@ -232,6 +242,9 @@ export default function ResumePage() {
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
+                      <Button size="sm" variant="secondary" onClick={() => reparseResume(r.id)}>
+                        <RefreshCw className="h-3.5 w-3.5" /> Re-parse
+                      </Button>
                       {!r.isPrimary && (
                         <Button size="sm" variant="outline" onClick={() => setPrimary(r.id)}>
                           <Star className="h-3.5 w-3.5" /> Set Primary

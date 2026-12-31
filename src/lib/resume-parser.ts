@@ -42,13 +42,22 @@ export interface ParsedResumeData {
 
 const KNOWN_SKILLS = [
   "JavaScript", "TypeScript", "Python", "Java", "C#", "C++", "Go", "Rust", "PHP", "Ruby", "Swift", "Kotlin",
-  "React", "Next.js", "Vue", "Angular", "Svelte", "Node.js", "Express", "NestJS", "Django", "Flask", "FastAPI",
-  "Spring Boot", "ASP.NET", "HTML", "CSS", "Tailwind CSS", "Redux", "GraphQL", "REST API", "SQL", "PostgreSQL",
-  "MySQL", "SQLite", "MongoDB", "Redis", "Prisma", "Docker", "Kubernetes", "AWS", "Azure", "GCP", "Vercel",
+  "React", "React Native", "Next.js", "Vue", "Angular", "Svelte", "Node.js", "Express", "Express.js", "NestJS",
+  "Django", "Flask", "FastAPI", "Spring Boot", "ASP.NET", "HTML", "HTML5", "CSS", "CSS3", "Tailwind CSS",
+  "Bootstrap", "Sass", "Redux", "Redux-Saga", "React Query", "GraphQL", "REST API", "REST APIs",
+  "SQL", "PostgreSQL", "MySQL", "SQLite", "MongoDB", "RealmDB", "Firebase", "Redis", "Prisma", "Strapi CMS",
+  "Docker", "Kubernetes", "AWS", "Azure", "GCP", "Vercel", "Electron.js",
   "Git", "GitHub", "CI/CD", "Linux", "Playwright", "Vitest", "Jest", "Cypress", "Selenium",
-  "Machine Learning", "Deep Learning", "NLP", "LLM", "Ollama", "PyTorch", "TensorFlow", "LangChain",
-  "Agile", "Scrum", "Figma", "UI/UX", "Data Analysis", "Power BI", "Tableau", "Excel",
+  "Machine Learning", "Deep Learning", "NLP", "LLM", "Ollama", "OpenAI API", "PyTorch", "TensorFlow",
+  "LangChain", "Tesseract OCR", "Prompt Engineering", "Agile", "Scrum", "Figma", "UI/UX",
+  "Data Analysis", "Power BI", "Tableau", "Excel", "PayPal", "Google Pay", "Apple Pay",
 ];
+
+const ROLE_TITLE_REGEX =
+  /\b(?:Full[\s-]?Stack|MERN|MEAN|Frontend|Front[\s-]?End|Backend|Back[\s-]?End|Software|Web|Mobile|React|Next\.?js|Node\.?js|Python|Java|DevOps|Cloud|AI|ML|Machine Learning|Data|QA|Test|UI\/UX|Product|Project)\s+(?:Developer|Engineer|Architect|Designer|Scientist|Analyst|Manager|Lead|Intern|Consultant)(?:\s*\([^)]+\))?/i;
+
+const INDIA_LOCATION_REGEX =
+  /\b(Ahmedabad|Bengaluru|Bangalore|Mumbai|Pune|Hyderabad|Chennai|Kolkata|New Delhi|Delhi|Noida|Gurgaon|Gurugram|Surat|Vadodara|Rajkot|Jaipur|Indore|Kochi|Chandigarh|Lucknow|Bhopal|Nagpur|Coimbatore|Thiruvananthapuram)(?:\s*,\s*[A-Za-z\s]{2,25})?\b/i;
 
 export async function extractTextFromBuffer(
   buffer: Buffer,
@@ -97,6 +106,16 @@ export async function extractTextFromBuffer(
   throw new Error(`Unsupported file type: ${fileType}`);
 }
 
+function extractSection(rawText: string, headings: string[], stopHeadings: string[]): string {
+  const headingGroup = headings.join("|");
+  const stopGroup = stopHeadings.join("|");
+  const regex = new RegExp(
+    `(?:^|\\n)\\s*(?:${headingGroup})\\s*[:\\n]+([\\s\\S]{0,2500}?)(?=\\n\\s*(?:${stopGroup})\\s*(?::|\\n|$)|$)`,
+    "i"
+  );
+  return rawText.match(regex)?.[1]?.trim() || "";
+}
+
 export function extractStructuredResume(rawText: string): ParsedResumeData {
   const lines = rawText
     .split(/\r?\n/)
@@ -104,24 +123,34 @@ export function extractStructuredResume(rawText: string): ParsedResumeData {
     .filter(Boolean);
 
   const emailMatch = rawText.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
-  const phoneMatch = rawText.match(/(?:\+?\d{1,3}[\s.-]?)?(?:\(?\d{3}\)?[\s.-]?)?\d{3}[\s.-]?\d{4,5}/);
-  const linkedinMatch = rawText.match(/https?:\/\/(?:www\.)?linkedin\.com\/in\/[a-zA-Z0-9_-]+/i);
-  const githubMatch = rawText.match(/https?:\/\/(?:www\.)?github\.com\/[a-zA-Z0-9_-]+/i);
+  const phoneMatch = rawText.match(/(?:\+\d{1,3}[\s.-]?)?\(?\d{3,5}\)?[\s.-]?\d{3,5}[\s.-]?\d{4,5}/);
 
-  // Find portfolio URL that is not LinkedIn or GitHub
+  const linkedinMatch = rawText.match(/(?:https?:\/\/)?(?:www\.)?linkedin\.com\/in\/[a-zA-Z0-9_-]+/i);
+  const githubMatch = rawText.match(/(?:https?:\/\/)?(?:www\.)?github\.com\/[a-zA-Z0-9_-]+/i);
+
+  const linkedinUrl = linkedinMatch
+    ? linkedinMatch[0].startsWith("http")
+      ? linkedinMatch[0]
+      : `https://${linkedinMatch[0]}`
+    : null;
+  const githubUrl = githubMatch
+    ? githubMatch[0].startsWith("http")
+      ? githubMatch[0]
+      : `https://${githubMatch[0]}`
+    : null;
+
   const allUrls = rawText.match(/https?:\/\/[^\s,)]+/gi) || [];
   const portfolioUrl =
-    allUrls.find(
-      (u) => !/linkedin\.com|github\.com|mailto:|schemas\./i.test(u)
-    ) || null;
+    allUrls.find((u) => !/linkedin\.com|github\.com|mailto:|schemas\./i.test(u)) || null;
 
-  // Heuristic for full name: first non-empty line without email/phone/URLs, 2-4 words
+  // Full name: first non-contact line in top 5 lines
   let fullName: string | null = null;
-  for (const line of lines.slice(0, 6)) {
+  for (const line of lines.slice(0, 5)) {
     if (
       !line.includes("@") &&
       !line.includes("http") &&
       !/\d{4,}/.test(line) &&
+      !ROLE_TITLE_REGEX.test(line) &&
       line.split(/\s+/).length >= 2 &&
       line.split(/\s+/).length <= 5 &&
       line.length <= 60
@@ -131,12 +160,20 @@ export function extractStructuredResume(rawText: string): ParsedResumeData {
     }
   }
 
-  // Location heuristic (City, State / Country or India cities)
-  const locationMatch = rawText.match(
-    /(?:Location|Address)\s*[:\-]\s*([^\n\r]+)/i
-  );
+  // Location: explicit "Location:" at line start OR Indian city/state in top 8 header lines
+  let location: string | null = null;
+  const explicitLoc = rawText.match(/(?:^|\n)\s*(?:Location|Address)\s*[:\-]\s*([^\n\r]{2,60})/i);
+  if (explicitLoc?.[1]) {
+    location = explicitLoc[1].trim();
+  } else {
+    const headerBlock = lines.slice(0, 8).join(" ");
+    const cityMatch = headerBlock.match(INDIA_LOCATION_REGEX);
+    if (cityMatch?.[0]) {
+      location = cityMatch[0].replace(/\s*\|.*$/, "").trim();
+    }
+  }
 
-  // Skills extraction: match known skills case-insensitively with word boundaries
+  // Skills extraction
   const skillsSet = new Set<string>();
   const lowerText = rawText.toLowerCase();
   for (const skill of KNOWN_SKILLS) {
@@ -147,21 +184,22 @@ export function extractStructuredResume(rawText: string): ParsedResumeData {
     }
   }
 
-  // Also parse explicit "Skills:" section lines
-  const skillsSectionMatch = rawText.match(
-    /(?:TECHNICAL\s+SKILLS|SKILLS|CORE\s+COMPETENCIES)\s*[:\n]+([\s\S]{0,600}?)(?=\n(?:EXPERIENCE|WORK\s+EXPERIENCE|EDUCATION|PROJECTS|CERTIFICATIONS|$))/i
+  const skillsSection = extractSection(
+    rawText,
+    ["TECHNICAL\\s+SKILLS", "SKILLS", "CORE\\s+COMPETENCIES", "TECH\\s+STACK"],
+    ["EXPERIENCE", "WORK\\s+EXPERIENCE", "EMPLOYMENT", "EDUCATION", "PROJECTS", "CERTIFICATIONS"]
   );
-  if (skillsSectionMatch?.[1]) {
-    const tokens = skillsSectionMatch[1]
+  if (skillsSection) {
+    const tokens = skillsSection
       .split(/[,|•·/\n]+/)
       .map((t) => t.replace(/^[-*:\s]+/, "").trim())
       .filter((t) => t.length >= 2 && t.length <= 40 && !t.includes(":"));
-    for (const token of tokens.slice(0, 30)) {
+    for (const token of tokens.slice(0, 35)) {
       skillsSet.add(token);
     }
   }
 
-  // Estimate years of experience from explicit mention or date ranges
+  // Experience years
   let totalExperienceYears = 0;
   const expYearsMatch = rawText.match(/(\d+(?:\.\d+)?)\+?\s+years?\s+of\s+(?:experience|work)/i);
   if (expYearsMatch) {
@@ -182,9 +220,84 @@ export function extractStructuredResume(rawText: string): ParsedResumeData {
     }
   }
 
-  // Extract education entries heuristically
+  // Extract Experience ONLY from experience section (never from contact header!)
+  const expSection = extractSection(
+    rawText,
+    ["WORK\\s+EXPERIENCE", "PROFESSIONAL\\s+EXPERIENCE", "EXPERIENCE", "EMPLOYMENT\\s+HISTORY"],
+    ["EDUCATION", "PROJECTS", "KEY\\s+PROJECTS", "SKILLS", "TECHNICAL\\s+SKILLS", "CERTIFICATIONS"]
+  );
+
+  const experiences: ParsedExperience[] = [];
+  if (expSection) {
+    const expLines = expSection.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+    const dateRangeRegex =
+      /((?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{4}|\d{2}\/\d{4}|\b(?:19|20)\d{2}\b)\s*(?:-|–|to)\s*(Present|Current|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{4}|\d{2}\/\d{4}|\b(?:19|20)\d{2}\b)/i;
+
+    for (let i = 0; i < expLines.length && experiences.length < 6; i++) {
+      const line = expLines[i];
+      if (line.includes("@") || /\+\d{2}\s*\d{6,}/.test(line)) continue;
+      const dMatch = line.match(dateRangeRegex);
+      if (dMatch) {
+        const beforeDate = line.slice(0, dMatch.index).replace(/[|(,-]+$/, "").trim();
+        const parts = beforeDate.split(/\s*(?:\||—|–|-|at|@)\s*/).filter(Boolean);
+        let title = parts[0] || "";
+        let company = parts[1] || "";
+
+        // If date was on its own line, look at the previous line for Title / Company
+        if (!title && i > 0) {
+          const prevParts = expLines[i - 1].split(/\s*(?:\||—|–|-|at|@|,)\s*/).filter(Boolean);
+          title = prevParts[0] || "";
+          company = prevParts[1] || "";
+        }
+
+        if (title && !INDIA_LOCATION_REGEX.test(title)) {
+          experiences.push({
+            title: title.slice(0, 80),
+            company: (company || "Employer").slice(0, 80),
+            startDate: dMatch[1],
+            endDate: dMatch[2],
+            isCurrent: /present|current/i.test(dMatch[2]),
+            highlights: [],
+          });
+        }
+      }
+    }
+  }
+
+  // Current Title: prefer explicit role title from header lines or first experience
+  let currentTitle: string | null = experiences[0]?.title || null;
+  for (const line of lines.slice(0, 6)) {
+    const roleMatch = line.match(ROLE_TITLE_REGEX);
+    if (roleMatch?.[0]) {
+      currentTitle = roleMatch[0].trim();
+      break;
+    }
+  }
+
+  const currentCompany = experiences[0]?.company || null;
+
+  // Summary: extract from SUMMARY / PROFILE section first, else first descriptive non-contact lines
+  const summarySection = extractSection(
+    rawText,
+    ["PROFESSIONAL\\s+SUMMARY", "SUMMARY", "PROFILE", "ABOUT\\s+ME", "CAREER\\s+OBJECTIVE", "OBJECTIVE"],
+    ["EXPERIENCE", "WORK\\s+EXPERIENCE", "TECHNICAL\\s+SKILLS", "SKILLS", "EDUCATION", "PROJECTS"]
+  );
+  const cleanSummary =
+    summarySection ||
+    lines
+      .filter(
+        (l) =>
+          l !== fullName &&
+          !l.includes("@") &&
+          !/\+\d{2}\s*\d{6,}/.test(l) &&
+          l.length > 35
+      )
+      .slice(0, 2)
+      .join(" ");
+
+  // Education
   const educations: ParsedEducation[] = [];
-  const eduRegex = /(B\.?Tech|M\.?Tech|B\.?E\.?|B\.?Sc|M\.?Sc|B\.?A\.?|M\.?A\.?|MBA|Ph\.?D|Bachelor|Master|Diploma)[^\n]*/gi;
+  const eduRegex = /(B\.?Tech|M\.?Tech|B\.?E\.?|B\.?C\.?A\.?|M\.?C\.?A\.?|B\.?Sc|M\.?Sc|B\.?A\.?|M\.?A\.?|MBA|Ph\.?D|Bachelor|Master|Diploma)[^\n]*/gi;
   const eduMatches = rawText.match(eduRegex) || [];
   for (const match of eduMatches.slice(0, 4)) {
     educations.push({
@@ -193,69 +306,50 @@ export function extractStructuredResume(rawText: string): ParsedResumeData {
     });
   }
 
-  // Extract certifications
-  const certifications: string[] = [];
-  const certSection = rawText.match(
-    /(?:CERTIFICATIONS|LICENSES)\s*[:\n]+([\s\S]{0,400}?)(?=\n[A-Z\s]{4,}:|\n\n|$)/i
+  // Certifications
+  const certSection = extractSection(
+    rawText,
+    ["CERTIFICATIONS", "LICENSES"],
+    ["EDUCATION", "SKILLS", "EXPERIENCE", "PROJECTS"]
   );
-  if (certSection?.[1]) {
-    for (const line of certSection[1].split(/\r?\n/)) {
-      const cleaned = line.replace(/^[-•*\s]+/, "").trim();
-      if (cleaned.length > 3 && cleaned.length < 120) {
-        certifications.push(cleaned);
-      }
-    }
-  }
+  const certifications = certSection
+    ? certSection
+        .split(/\r?\n/)
+        .map((l) => l.replace(/^[-•*\s]+/, "").trim())
+        .filter((l) => l.length > 3 && l.length < 120)
+        .slice(0, 8)
+    : [];
 
-  // Extract projects
-  const projects: string[] = [];
-  const projSection = rawText.match(
-    /(?:PROJECTS|KEY\s+PROJECTS)\s*[:\n]+([\s\S]{0,600}?)(?=\n(?:EDUCATION|SKILLS|CERTIFICATIONS|EXPERIENCE|$))/i
+  // Projects
+  const projSection = extractSection(
+    rawText,
+    ["PROJECTS", "KEY\\s+PROJECTS", "PERSONAL\\s+PROJECTS"],
+    ["EDUCATION", "SKILLS", "CERTIFICATIONS", "EXPERIENCE"]
   );
-  if (projSection?.[1]) {
-    for (const line of projSection[1].split(/\r?\n/)) {
-      const cleaned = line.replace(/^[-•*\s]+/, "").trim();
-      if (cleaned.length > 5 && cleaned.length < 160) {
-        projects.push(cleaned);
-      }
-    }
-  }
-
-  // Extract experiences heuristically from lines with date ranges
-  const experiences: ParsedExperience[] = [];
-  const expRegex = /(.{3,80}?)\s*(?:\||-|at|@)\s*(.{2,60}?)\s*\(?((?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec|\d{4})[^\n]{0,30}(?:Present|Current|\d{4}))\)?/gi;
-  let expMatch: RegExpExecArray | null;
-  while ((expMatch = expRegex.exec(rawText)) !== null && experiences.length < 6) {
-    const title = expMatch[1].trim();
-    const company = expMatch[2].trim();
-    const dates = expMatch[3].trim();
-    if (title.length > 2 && company.length > 1) {
-      experiences.push({
-        title,
-        company,
-        startDate: dates,
-        isCurrent: /present|current/i.test(dates),
-        highlights: [],
-      });
-    }
-  }
+  const projects = projSection
+    ? projSection
+        .split(/\r?\n/)
+        .map((l) => l.replace(/^[-•*\s]+/, "").trim())
+        .filter((l) => l.length > 5 && l.length < 160)
+        .slice(0, 8)
+    : [];
 
   return {
     fullName,
     email: emailMatch?.[0] || null,
     phone: phoneMatch?.[0]?.trim() || null,
-    location: locationMatch?.[1]?.trim() || null,
-    linkedinUrl: linkedinMatch?.[0] || null,
-    githubUrl: githubMatch?.[0] || null,
+    location,
+    linkedinUrl,
+    githubUrl,
     portfolioUrl,
     totalExperienceYears,
-    currentCompany: experiences[0]?.company || null,
-    currentTitle: experiences[0]?.title || null,
-    summary: lines.slice(1, 4).join(" ").slice(0, 350) || null,
+    currentCompany,
+    currentTitle,
+    summary: cleanSummary ? cleanSummary.slice(0, 450) : null,
     skills: Array.from(skillsSet),
     experiences,
     educations,
-    certifications: certifications.slice(0, 8),
-    projects: projects.slice(0, 8),
+    certifications,
+    projects,
   };
 }

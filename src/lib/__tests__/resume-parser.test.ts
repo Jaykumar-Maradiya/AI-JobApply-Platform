@@ -36,4 +36,30 @@ B.Tech in Computer Science, NIT Surathkal
     expect(parsed.skills).not.toContain("Kubernetes");
     expect(parsed.educations.length).toBeGreaterThan(0);
   });
+
+  it("handles Indian header format without confusing phone/location-based text as company or location", () => {
+    const sample = `
+JAY MARADIYA
+Full Stack Developer (MERN)
+Ahmedabad, Gujarat | +91 8758919095 | jaymaradiya3225@gmail.com
+linkedin.com/in/jaymaradiya | github.com/jaymaradiya
+
+PROFESSIONAL SUMMARY
+Experienced MERN Stack developer building scalable web applications and location-based turf search and push notifications to the user app.
+
+WORK EXPERIENCE
+Full Stack Developer | Advait Business Solutions | Jan 2023 - Present
+
+TECHNICAL SKILLS
+React, Next.js, Node.js, MongoDB, TypeScript, Express.js
+`;
+    const parsed = extractStructuredResume(sample);
+    expect(parsed.fullName).toBe("JAY MARADIYA");
+    expect(parsed.currentTitle).toBe("Full Stack Developer (MERN)");
+    expect(parsed.location).toBe("Ahmedabad, Gujarat");
+    expect(parsed.currentCompany).toBe("Advait Business Solutions");
+    expect(parsed.linkedinUrl).toBe("https://linkedin.com/in/jaymaradiya");
+    expect(parsed.githubUrl).toBe("https://github.com/jaymaradiya");
+    expect(parsed.summary).toContain("Experienced MERN Stack developer");
+  });
 });

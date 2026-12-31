@@ -2,8 +2,9 @@
 
 import React, { useEffect, useState } from "react";
 import { toast } from "sonner";
-import { Search, RefreshCw, ExternalLink, FileCheck2 } from "lucide-react";
-import { Badge, Button, Card, Input } from "@/components/ui/primitives";
+import { Search, RefreshCw, ExternalLink, FileCheck2, Plus } from "lucide-react";
+import { Badge, Button, Card, Input, Textarea } from "@/components/ui/primitives";
+import { PortalDirectoryCard } from "@/components/portal-directory-card";
 import { formatDate, safeJsonParse } from "@/lib/utils";
 
 interface MatchRow {
@@ -32,6 +33,13 @@ export default function FindJobsPage() {
   const [keywords, setKeywords] = useState("");
   const [discovering, setDiscovering] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [showImport, setShowImport] = useState(false);
+  const [manualTitle, setManualTitle] = useState("");
+  const [manualCompany, setManualCompany] = useState("");
+  const [manualLocation, setManualLocation] = useState("India");
+  const [manualUrl, setManualUrl] = useState("");
+  const [manualSource, setManualSource] = useState("linkedin");
+  const [manualDesc, setManualDesc] = useState("");
 
   async function loadJobs(q = "") {
     setLoading(true);
@@ -98,6 +106,36 @@ export default function FindJobsPage() {
     }
   }
 
+  async function saveManualJob(e: React.FormEvent) {
+    e.preventDefault();
+    const res = await fetch("/api/jobs/manual", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        title: manualTitle,
+        company: manualCompany,
+        location: manualLocation,
+        applyUrl: manualUrl,
+        sourceKey: manualSource,
+        description: manualDesc,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      toast.error(data.error || "Failed to save job");
+    } else {
+      toast.success(`Saved & scored (${data.match.totalScore}% ${data.match.category})!`);
+      setManualTitle("");
+      setManualCompany("");
+      setManualUrl("");
+      setManualDesc("");
+      setShowImport(false);
+      await loadJobs(query);
+    }
+  }
+
+  const portalQuery = encodeURIComponent(keywords.trim() || "Software Developer");
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -121,7 +159,7 @@ export default function FindJobsPage() {
         </div>
       </div>
 
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <div className="relative flex-1 max-w-md">
           <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
           <Input
@@ -135,7 +173,114 @@ export default function FindJobsPage() {
         <Button variant="secondary" onClick={() => loadJobs(query)}>
           Filter
         </Button>
+        <Button variant="outline" onClick={() => setShowImport((v) => !v)}>
+          <Plus className="h-4 w-4" /> Save Job from LinkedIn / Indeed
+        </Button>
       </div>
+
+      {/* Compliant India Portal Search Links */}
+      <Card className="space-y-2">
+        <div className="text-xs font-semibold">
+          Direct India Portal Search (Opens Official Sites — No Scraping/Bypass)
+        </div>
+        <p className="text-[11px] text-slate-500 dark:text-zinc-400">
+          LinkedIn India and Indeed India do not provide free public APIs and prohibit
+          automated scraping. Use these pre-filled search links, then click{" "}
+          <strong>Save Job from LinkedIn / Indeed</strong> to score &amp; tailor your
+          resume here.
+        </p>
+        <div className="flex flex-wrap gap-2 pt-1">
+          <a
+            href={`https://in.linkedin.com/jobs/search/?keywords=${portalQuery}&location=India`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium hover:bg-slate-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+          >
+            LinkedIn India <ExternalLink className="h-3 w-3" />
+          </a>
+          <a
+            href={`https://in.indeed.com/jobs?q=${portalQuery}&l=India`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium hover:bg-slate-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+          >
+            Indeed India <ExternalLink className="h-3 w-3" />
+          </a>
+          <a
+            href={`https://www.naukri.com/${(keywords.trim() || "software-developer").toLowerCase().replace(/\s+/g, "-")}-jobs`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium hover:bg-slate-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+          >
+            Naukri.com <ExternalLink className="h-3 w-3" />
+          </a>
+          <a
+            href="https://www.ncs.gov.in"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-medium hover:bg-slate-50 dark:border-zinc-700 dark:hover:bg-zinc-800"
+          >
+            National Career Service (India) <ExternalLink className="h-3 w-3" />
+          </a>
+        </div>
+      </Card>
+
+      {showImport && (
+        <Card>
+          <form onSubmit={saveManualJob} className="space-y-3">
+            <div className="text-sm font-semibold">
+              Import Job from LinkedIn India / Indeed India / Naukri
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <Input
+                required
+                placeholder="Job Title"
+                value={manualTitle}
+                onChange={(e) => setManualTitle(e.target.value)}
+              />
+              <Input
+                required
+                placeholder="Company"
+                value={manualCompany}
+                onChange={(e) => setManualCompany(e.target.value)}
+              />
+              <Input
+                required
+                placeholder="Location (e.g. Bengaluru, India)"
+                value={manualLocation}
+                onChange={(e) => setManualLocation(e.target.value)}
+              />
+              <select
+                value={manualSource}
+                onChange={(e) => setManualSource(e.target.value)}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-950"
+              >
+                <option value="linkedin">LinkedIn India</option>
+                <option value="indeed">Indeed India</option>
+                <option value="naukri">Naukri.com</option>
+                <option value="india_ncs">National Career Service</option>
+              </select>
+            </div>
+            <Input
+              required
+              type="url"
+              placeholder="Job URL (https://in.linkedin.com/... or https://in.indeed.com/...)"
+              value={manualUrl}
+              onChange={(e) => setManualUrl(e.target.value)}
+            />
+            <Textarea
+              required
+              rows={3}
+              placeholder="Paste the job description here (used for 0-100 match scoring & resume tailoring)..."
+              value={manualDesc}
+              onChange={(e) => setManualDesc(e.target.value)}
+            />
+            <Button type="submit" size="sm">
+              Save &amp; Score Match
+            </Button>
+          </form>
+        </Card>
+      )}
 
       {loading ? (
         <div className="py-12 text-center text-sm text-slate-500">Loading jobs...</div>
@@ -208,6 +353,8 @@ export default function FindJobsPage() {
           })}
         </div>
       )}
+
+      <PortalDirectoryCard keyword={keywords.trim() || "Software Developer"} />
     </div>
   );
 }

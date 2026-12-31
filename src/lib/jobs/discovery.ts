@@ -48,16 +48,41 @@ export async function runJobDiscoveryForUser(
 
   const prefTitles = safeJsonParse<string[]>(preference?.jobTitlesJson, []);
   const prefLocations = safeJsonParse<string[]>(preference?.locationsJson, []);
+  const effectiveLocations =
+    options?.locations && options.locations.length > 0
+      ? options.locations
+      : prefLocations.length > 0
+        ? prefLocations
+        : [
+            "India",
+            "Bengaluru",
+            "Bangalore",
+            "Mumbai",
+            "Hyderabad",
+            "Pune",
+            "Delhi",
+            "Gurgaon",
+            "Gurugram",
+            "Noida",
+            "Chennai",
+          ];
   const prefSkills = safeJsonParse<string[]>(preference?.skillsJson, []);
   const allCandidateSkills = Array.from(
     new Set([...skills.map((s) => s.name), ...prefSkills])
   );
 
+  const roleKeywords = Array.from(
+    new Set([
+      ...(profile?.currentTitle ? [profile.currentTitle] : []),
+      ...prefTitles,
+    ])
+  ).filter(Boolean);
+
   const searchKeywords =
     options?.keywords && options.keywords.length > 0
       ? options.keywords
-      : prefTitles.length > 0
-        ? prefTitles
+      : roleKeywords.length > 0
+        ? roleKeywords
         : allCandidateSkills.slice(0, 3);
 
   const existingJobs = await prisma.job.findMany({ select: { dedupeHash: true } });
@@ -67,6 +92,7 @@ export async function runJobDiscoveryForUser(
   let jobsDiscovered = 0;
   let duplicatesRemoved = 0;
   let relevantJobs = 0;
+  const oneMonthAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
   const sourceResults: DiscoverySummary["sourceResults"] = [];
 
   for (const source of sources) {
@@ -84,7 +110,7 @@ export async function runJobDiscoveryForUser(
       const rawJobs = await adapter.searchJobs(
         {
           keywords: searchKeywords,
-          locations: options?.locations || prefLocations,
+          locations: effectiveLocations,
           limit: options?.limitPerSource || 15,
         },
         config
@@ -94,6 +120,11 @@ export async function runJobDiscoveryForUser(
       for (const raw of rawJobs) {
         const normalized = adapter.normalizeJob(raw);
         if (!normalized || !adapter.validateJob(normalized)) continue;
+
+        // Only keep jobs posted within the last 1 month (30 days) to today
+        if (normalized.postedAt && normalized.postedAt < oneMonthAgo) {
+          continue;
+        }
 
         if (adapter.checkDuplicate(normalized, existingHashes)) {
           duplicatesRemoved += 1;

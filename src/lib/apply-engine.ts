@@ -9,6 +9,7 @@ import {
 import { getJobAdapter } from "@/lib/jobs/adapters";
 import { saveUserFile } from "@/lib/storage";
 import { safeJsonParse } from "@/lib/utils";
+import { isJobMatchingResumeRole } from "@/lib/jobs/matching";
 
 export interface OneClickApplyProgress {
   sourcesSearched: number;
@@ -81,28 +82,46 @@ export async function executeOneClickApplyWorkflow(
     progress.jobsDiscovered = discovery.jobsDiscovered;
     progress.duplicatesRemoved = discovery.duplicatesRemoved;
 
-    // Load eligible matched jobs that do not yet have an application
-    const candidateMatches = await prisma.jobMatch.findMany({
+    const oneMonthAgo = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+
+    // Load eligible matched jobs from the last 1 month (30 days) that do not yet have an application
+    const rawCandidateMatches = await prisma.jobMatch.findMany({
       where: {
         userId,
         eligibilityPassed: true,
         totalScore: { gte: minMatchScore },
         job: {
           applications: { none: { userId } },
+          OR: [{ postedAt: { gte: oneMonthAgo } }, { postedAt: null }],
         },
       },
       orderBy: { totalScore: "desc" },
-      take: maxPrepare,
+      take: maxPrepare * 4,
       include: {
         job: { include: { source: true } },
       },
     });
 
-    progress.relevantJobs = Math.max(discovery.relevantJobs, candidateMatches.length);
+    const candidateSkills = skills.map((s) => s.name);
+    const prefTitles = safeJsonParse<string[]>(preference?.jobTitlesJson, []);
+    const resumeRoleTitles = Array.from(
+      new Set([
+        ...(profile?.currentTitle ? [profile.currentTitle] : []),
+        ...prefTitles,
+      ])
+    ).filter(Boolean);
+
+    // Strictly filter to ONLY jobs matching the candidate's resume job role
+    const candidateMatches = rawCandidateMatches
+      .filter((m) =>
+        isJobMatchingResumeRole(m.job.title, resumeRoleTitles, candidateSkills)
+      )
+      .slice(0, maxPrepare);
+
+    progress.relevantJobs = candidateMatches.length;
 
     const candidateName = profile?.fullName || "Candidate";
     const candidateEmail = profile?.email || "";
-    const candidateSkills = skills.map((s) => s.name);
     const experienceYears = profile?.totalExperienceYears || 0;
 
     for (const match of candidateMatches) {
